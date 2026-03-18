@@ -1,0 +1,96 @@
+import { Question } from '../types';
+
+export const sampleQuestions: Question[] = [
+  {
+    id: 1,
+    category: "토공사",
+    frequency: 5,
+    question: "웰포인트(Well Point) 공법에 대하여 설명하시오.",
+    expectedAnswer: "사질토 지반에서 웰포인트를 박고 펌프로 지하수를 양수하여 지하수위를 저하시키는 공법.",
+    // 목차 매핑(임시): Ⅰ-03 토공사 일반 사항
+    volume: "Ⅰ",
+    chapter: "03",
+    sectionTitle: "토공사 : 일반 사항",
+    kind: "서술",
+    keywordsRequired: ["사질토", "지하수위 저하"],
+    keywordsOptional: ["양수", "진공펌프", "웰포인트"],
+    keywords: ["사질토", "지하수위 저하", "양수", "진공펌프"],
+    imageUrl: "https://picsum.photos/seed/wellpoint/600/400"
+  },
+  {
+    id: 2,
+    category: "철근콘크리트공사",
+    frequency: 4,
+    question: "철근콘크리트 구조에서 철근의 이음방법 3가지를 쓰시오.",
+    expectedAnswer: "1. 겹침이음\n2. 용접이음\n3. 기계적이음 (또는 가스압접이음 등)",
+    volume: "Ⅲ",
+    chapter: "01",
+    sectionTitle: "철근공사",
+    kind: "서술",
+    keywordsRequired: ["겹침이음", "용접이음"],
+    keywordsOptional: ["기계적이음", "가스압접이음"],
+    keywords: ["겹침이음", "용접이음", "기계적이음", "가스압접이음"],
+    imageUrl: "https://picsum.photos/seed/rebar/600/400"
+  },
+  {
+    id: 3,
+    category: "철근콘크리트공사",
+    frequency: 5,
+    question: "콘크리트의 블리딩(Bleeding) 현상에 대해 설명하시오.",
+    expectedAnswer: "굳지 않은 콘크리트에서 물, 미세한 물질 등이 분리되어 콘크리트 표면 위로 상승하는 현상.",
+    volume: "Ⅲ",
+    chapter: "04",
+    sectionTitle: "콘크리트 시공, 각종 콘크리트",
+    kind: "서술",
+    keywordsRequired: ["분리", "상승"],
+    keywordsOptional: ["재료분리", "물의 상승", "침강", "레이턴스"],
+    keywords: ["재료분리", "물의 상승", "침강", "레이턴스"],
+    imageUrl: "https://picsum.photos/seed/bleeding/600/400"
+  },
+  {
+    id: 4,
+    category: "건축시공",
+    frequency: 3,
+    question: "탑다운(Top-Down) 공법의 장점 3가지를 쓰시오.",
+    expectedAnswer: "1. 1층 슬래브를 먼저 시공하여 작업공간으로 활용 가능\n2. 주변 지반 침하 방지 및 인접 구조물에 대한 안전성 높음\n3. 지상과 지하를 동시에 시공하여 공기 단축 가능\n4. 전천후 시공 가능",
+    volume: "Ⅷ",
+    chapter: "01",
+    sectionTitle: "건축시공 총론(Ⅰ)",
+    kind: "서술",
+    keywordsRequired: ["공기", "안전"],
+    keywordsOptional: ["작업공간", "전천후", "역타공법", "침하"],
+    keywords: ["작업공간 확보", "안전성", "공기 단축", "역타공법"],
+    imageUrl: "https://picsum.photos/seed/topdown/600/400"
+  },
+  {
+    id: 5,
+    category: "건축적산",
+    frequency: 4,
+    question: "독립기초의 터파기량(V)을 구하는 공식을 쓰시오. (단, 밑면의 면적 A, 윗면의 면적 a, 깊이 h)",
+    expectedAnswer: "V = (h / 6) * (A + a + 4 * M)\n(여기서 M은 중앙단면적)",
+    volume: "Ⅰ",
+    chapter: "05",
+    sectionTitle: "토공사 : 적산 사항",
+    kind: "식제시",
+    formulaExpected: "V = (h / 6) * (A + a + 4 * M)",
+    units: "m³",
+    keywordsRequired: ["V", "h", "A", "a"],
+    keywordsOptional: ["M", "중앙단면적", "심프슨"],
+    keywords: ["터파기량", "체적", "중앙단면적", "심프슨 공식"]
+  },
+  {
+    id: 6,
+    category: "네트워크 공정표",
+    frequency: 5,
+    question: "네트워크 공정표에서 더미(Dummy)의 역할 2가지를 쓰시오.",
+    expectedAnswer: "1. 넘버링 더미 (작업의 중복 방지, 번호 부여)\n2. 로지컬 더미 (작업의 선후 관계, 논리적 관계 명확화)",
+    volume: "Ⅸ",
+    chapter: "01",
+    sectionTitle: "PERT&CPM에 의한 Network 공정표",
+    kind: "서술",
+    keywordsRequired: ["넘버링", "로지컬"],
+    keywordsOptional: ["선후", "논리", "가상 작업", "중복 방지"],
+    keywords: ["넘버링 더미", "로지컬 더미", "선후 관계", "가상 작업"],
+    imageUrl: "https://picsum.photos/seed/dummy/600/400"
+  }
+];
