@@ -66,7 +66,9 @@ export function RichTextWithTerms({
   glossary: GlossaryItem[];
   className?: string;
 }) {
-  const [active, setActive] = useState<GlossaryItem | null>(null);
+  const [active, setActive] = useState<GlossaryItem | null>(null); // click/tap modal
+  const [hover, setHover] = useState<GlossaryItem | null>(null); // desktop hover tooltip
+  const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
 
   const segments = useMemo(() => segmentText(text, glossary), [text, glossary]);
 
@@ -80,6 +82,18 @@ export function RichTextWithTerms({
               key={idx}
               type="button"
               onClick={() => setActive(seg.item)}
+              onMouseEnter={(e) => {
+                setHover(seg.item);
+                setHoverPos({ x: e.clientX, y: e.clientY });
+              }}
+              onMouseMove={(e) => {
+                if (!hover) return;
+                setHoverPos({ x: e.clientX, y: e.clientY });
+              }}
+              onMouseLeave={() => {
+                setHover(null);
+                setHoverPos(null);
+              }}
               className="inline text-indigo-700 font-semibold underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-500"
             >
               {seg.value}
@@ -87,8 +101,43 @@ export function RichTextWithTerms({
           );
         })}
       </span>
+      <TermHoverTooltip item={hover} pos={hoverPos} />
       <TermTooltipModal item={active} onClose={() => setActive(null)} />
     </>
+  );
+}
+
+function TermHoverTooltip({
+  item,
+  pos,
+}: {
+  item: GlossaryItem | null;
+  pos: { x: number; y: number } | null;
+}) {
+  if (!item || !pos) return null;
+
+  // 툴팁이 화면 밖으로 나가지 않게 기본 오프셋 적용(대략)
+  const offsetX = 14;
+  const offsetY = 14;
+  const maxWidth = 360;
+
+  return (
+    <div
+      className="fixed z-50 pointer-events-none"
+      style={{
+        left: Math.min(window.innerWidth - maxWidth - 16, pos.x + offsetX),
+        top: Math.min(window.innerHeight - 140, pos.y + offsetY),
+        width: `${maxWidth}px`,
+      }}
+      aria-hidden="true"
+    >
+      <div className="bg-slate-900 text-white rounded-xl shadow-xl border border-white/10 p-3">
+        <div className="text-xs font-semibold text-white/80 mb-1">{item.term}</div>
+        <div className="text-xs leading-relaxed text-white/90 line-clamp-6 whitespace-pre-wrap">
+          {item.definition}
+        </div>
+      </div>
+    </div>
   );
 }
 

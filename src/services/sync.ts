@@ -46,15 +46,23 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
  */
 export const syncApi = {
   async pullBundle(): Promise<SyncBundle | null> {
-    const base = getBaseUrl();
-    if (base) {
-      return await fetchJson<SyncBundle>(`${base}?resource=bundle`);
-    }
-
+    /**
+     * 우선순위 정책
+     * - 콘텐츠(목차/문제/용어/학습노트)는 Google Sheet(gviz) 직접 Pull이 가장 직관적임
+     * - userState(오답/별표) 쓰기는 Apps Script(Web App)에서만 가능
+     *
+     * 따라서 둘 다 설정된 경우, bundle은 Google Sheet에서 가져오고
+     * Apps Script는 userState/incorrectNotes 같은 "쓰기"에만 사용한다.
+     */
     const sheet = getGoogleSheetIdOrUrl();
     if (sheet) {
       const pulled = await pullFromGoogleSheet(sheet);
       return { ...pulled, updatedAt: new Date().toISOString() };
+    }
+
+    const base = getBaseUrl();
+    if (base) {
+      return await fetchJson<SyncBundle>(`${base}?resource=bundle`);
     }
 
     return null;
