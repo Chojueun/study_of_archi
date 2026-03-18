@@ -16,6 +16,8 @@ export interface AppDataState {
   toggleStarred: (questionId: number) => void;
   isSyncEnabled: boolean;
   lastSyncAt?: string;
+  lastSyncSource?: "googleSheet" | "appsScript" | "cache" | "sample";
+  lastSyncError?: string;
   syncNow: () => Promise<void>;
 }
 
@@ -29,6 +31,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [incorrectNotes, setIncorrectNotesState] = useState<IncorrectNote[]>([]);
   const [starredQuestionIds, setStarredQuestionIds] = useState<number[]>([]);
   const [lastSyncAt, setLastSyncAt] = useState<string | undefined>(undefined);
+  const [lastSyncSource, setLastSyncSource] = useState<AppDataState["lastSyncSource"]>("sample");
+  const [lastSyncError, setLastSyncError] = useState<string | undefined>(undefined);
   const [userStateUpdatedAt, setUserStateUpdatedAt] = useState<string>(() => {
     return localStorage.getItem("userStateUpdatedAt") || new Date(0).toISOString();
   });
@@ -66,6 +70,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     if (cached.glossary?.length) setGlossary(cached.glossary);
     if (cached.studyNotes?.length) setStudyNotes(cached.studyNotes);
     if (cached.updatedAt) setLastSyncAt(cached.updatedAt);
+    setLastSyncSource("cache");
   }, []);
 
   const setIncorrectNotes = (notes: IncorrectNote[]) => {
@@ -98,8 +103,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const syncNow = async () => {
     if (!isSyncEnabled) return;
-    const bundle = await syncApi.pullBundle();
-    if (!bundle) return;
+    setLastSyncError(undefined);
+    let bundle: any = null;
+    try {
+      bundle = await syncApi.pullBundle();
+    } catch (e: any) {
+      const msg = e?.message ? String(e.message) : "동기화에 실패했습니다.";
+      setLastSyncError(msg);
+      return;
+    }
+    if (!bundle) {
+      setLastSyncError("동기화 설정이 없거나, 데이터를 가져오지 못했습니다.");
+      return;
+    }
 
     if (bundle.toc?.length) setToc(bundle.toc);
     if (bundle.questions?.length) setQuestions(bundle.questions);
@@ -134,6 +150,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       studyNotes: bundle.studyNotes ?? studyNotes,
     });
     setLastSyncAt(new Date().toISOString());
+    setLastSyncSource(bundle.__source === "googleSheet" ? "googleSheet" : bundle.__source === "appsScript" ? "appsScript" : undefined);
   };
 
   // 앱 시작 시 1회 동기화 시도(캐시가 있더라도 최신화)
@@ -155,6 +172,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     toggleStarred,
     isSyncEnabled,
     lastSyncAt,
+    lastSyncSource,
+    lastSyncError,
     syncNow,
   };
 

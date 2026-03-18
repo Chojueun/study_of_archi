@@ -56,13 +56,20 @@ export const syncApi = {
      */
     const sheet = getGoogleSheetIdOrUrl();
     if (sheet) {
-      const pulled = await pullFromGoogleSheet(sheet);
-      return { ...pulled, updatedAt: new Date().toISOString() };
+      try {
+        const pulled = await pullFromGoogleSheet(sheet);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return { ...pulled, updatedAt: new Date().toISOString(), __source: "googleSheet" } as any;
+      } catch (e) {
+        console.error("[sync] googleSheet pull failed, will try appsScript if configured:", e);
+        // 시트 pull이 실패하면, Apps Script bundle로 fallback(있을 때)
+      }
     }
 
     const base = getBaseUrl();
     if (base) {
-      return await fetchJson<SyncBundle>(`${base}?resource=bundle`);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return ({ ...(await fetchJson<SyncBundle>(`${base}?resource=bundle`)), __source: "appsScript" } as any);
     }
 
     return null;

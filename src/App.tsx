@@ -16,7 +16,7 @@ export default function App() {
 
 function AppShell() {
   const [activeTab, setActiveTab] = useState('study');
-  const { toc, questions, glossary, incorrectNotes: notes, setIncorrectNotes: setNotes, starredQuestionIds, toggleStarred, isSyncEnabled, lastSyncAt, syncNow } = useAppData();
+  const { toc, questions, glossary, incorrectNotes: notes, setIncorrectNotes: setNotes, starredQuestionIds, toggleStarred, isSyncEnabled, lastSyncAt, lastSyncSource, lastSyncError, syncNow } = useAppData();
   const [jumpQuestionId, setJumpQuestionId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -85,6 +85,8 @@ function AppShell() {
             {isSyncEnabled ? (
               <span>
                 동기화: {lastSyncAt ? new Date(lastSyncAt).toLocaleString() : "대기 중"}
+                {lastSyncSource && <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">source: {lastSyncSource}</span>}
+                {lastSyncError && <span className="ml-2 text-rose-600">실패: {lastSyncError}</span>}
               </span>
             ) : (
               <span>동기화: 비활성화(VITE_SYNC_API_BASE / VITE_GOOGLE_SHEET 미설정)</span>
