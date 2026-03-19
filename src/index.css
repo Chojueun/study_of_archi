@@ -1,14 +1,12 @@
+@import "tailwindcss";
+
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-:root {
-  --primary: #4f46e5;
-  --primary-glow: rgba(79, 70, 229, 0.3);
-  --secondary: #10b981;
-  --accent: #f59e0b;
+@theme {
+  --color-primary: #4f46e5;
+  --color-primary-glow: rgba(79, 70, 229, 0.3);
+  --color-secondary: #10b981;
+  --color-accent: #f59e0b;
 }
 
 @layer base {
