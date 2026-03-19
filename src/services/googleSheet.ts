@@ -8,7 +8,6 @@ type GvizResponse = {
 };
 
 function extractSheetId(urlOrId: string): string {
-  // allow raw id
   if (/^[a-zA-Z0-9-_]{20,}$/.test(urlOrId) && !urlOrId.includes("/")) return urlOrId;
   const m = urlOrId.match(/\/spreadsheets\/d\/([^/]+)/);
   if (m?.[1]) return m[1];
@@ -33,7 +32,6 @@ function toNum(v: any): number | undefined {
 function splitList(s: any): string[] | undefined {
   const raw = toStr(s);
   if (!raw) return undefined;
-  // 쉼표/세미콜론/파이프/줄바꿈 모두 허용
   const parts = raw
     .split(/[,;|\n]/g)
     .map(x => x.trim())
@@ -48,7 +46,6 @@ function parseTocVolume(v: any): TocVolume | undefined {
 }
 
 function stripGvizWrapper(text: string): string {
-  // gviz는 대개 google.visualization.Query.setResponse({...}); 형태
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start >= 0 && end > start) return text.slice(start, end + 1);
@@ -67,10 +64,8 @@ async function fetchGviz(sheetIdOrUrl: string, sheetName: string): Promise<GvizR
 function gvizToObjects(gviz: GvizResponse): Array<Record<string, any>> {
   const table = gviz.table;
   if (!table?.cols?.length) return [];
-
   const headers = table.cols.map(c => toStr(c.label || c.id));
   const rows = table.rows ?? [];
-
   const out: Array<Record<string, any>> = [];
   for (const row of rows) {
     const cells = row.c ?? [];
@@ -80,7 +75,6 @@ function gvizToObjects(gviz: GvizResponse): Array<Record<string, any>> {
       const cell = cells[i];
       obj[h] = cell?.v ?? "";
     }
-    // 빈 row는 스킵
     const anyValue = Object.values(obj).some(v => toStr(v) !== "");
     if (anyValue) out.push(obj);
   }
@@ -104,7 +98,6 @@ export async function pullFromGoogleSheet(sheetUrlOrId: string): Promise<{
   glossary: GlossaryItem[];
   studyNotes: StudyNote[];
 }> {
-  // 탭 이름은 사용자 시트 스냅샷을 따름
   const [categories, questions, glossary, studyNotes] = await Promise.all([
     fetchGviz(sheetUrlOrId, "Categories"),
     fetchGviz(sheetUrlOrId, "Questions"),
@@ -115,9 +108,8 @@ export async function pullFromGoogleSheet(sheetUrlOrId: string): Promise<{
   const catObjs = gvizToObjects(categories);
   const qObjs = gvizToObjects(questions);
   const gObjs = gvizToObjects(glossary);
-  const sObjs = gvizToObjects(studyNotes);
+  const snObjs = gvizToObjects(studyNotes);
 
-  // Categories -> TocNode[]
   const tocMap = new Map<TocVolume, TocNode>();
   for (const row of catObjs) {
     const volume = parseTocVolume(pick(row, "Volume", "권", "volume"));
@@ -125,7 +117,6 @@ export async function pullFromGoogleSheet(sheetUrlOrId: string): Promise<{
     const chapter = chapterRaw ? chapterRaw.padStart(2, "0") : "";
     const sectionTitle = toStr(pick(row, "SectionName", "SectionTitle", "섹션명", "sectionname"));
     if (!volume || !chapter || !sectionTitle) continue;
-
     if (!tocMap.has(volume)) {
       tocMap.set(volume, { volume, title: volume, chapters: [] });
     }
@@ -135,33 +126,24 @@ export async function pullFromGoogleSheet(sheetUrlOrId: string): Promise<{
     (a, b) => a.volume.localeCompare(b.volume),
   );
 
-  // Questions
   const parsedQuestions: Question[] = qObjs
     .map((row) => {
       const id = toStr(pick(row, "id", "ID", "문항ID"));
       if (!id) return null;
-
       const volume = parseTocVolume(pick(row, "Volume", "권"));
       const chapterRaw = toStr(pick(row, "Chapter", "챕터"));
       const chapter = chapterRaw ? chapterRaw.padStart(2, "0") : undefined;
       const sectionTitle = toStr(pick(row, "SectionName", "SectionTitle", "Section", "섹션명")) || undefined;
-
       const category = toStr(pick(row, "category", "Category", "CatID", "분류")) || "미분류";
       const frequency = toNum(pick(row, "frequency", "Frequency", "빈출", "중요도")) ?? 1;
       const question = toStr(pick(row, "question", "Question", "Content", "문제"));
       const expectedAnswer = toStr(pick(row, "expectedAnswer", "ExpectedAnswer", "정답", "모범답안", "답안"));
       if (!question || !expectedAnswer) return null;
-
       const kind = (toStr(pick(row, "kind", "Kind", "유형")) as any) || "서술";
       const strictMatching = pick(row, "strictMatching", "Strict_Matching", "StrictMatching") === true || 
                              toStr(pick(row, "strictMatching", "Strict_Matching")).toUpperCase() === "TRUE";
-
       return {
-        id,
-        category,
-        frequency,
-        question,
-        expectedAnswer,
+        id, category, frequency, question, expectedAnswer,
         imageUrl: toStr(pick(row, "imageUrl", "ImageUrl", "이미지")) || undefined,
         keywords: splitList(pick(row, "keywords", "Keywords", "키워드")),
         keywordsRequired: splitList(pick(row, "keywordsRequired", "Keywords_Required", "RequiredKeywords", "필수키워드")),
@@ -171,69 +153,50 @@ export async function pullFromGoogleSheet(sheetUrlOrId: string): Promise<{
         rubricNotes: toStr(pick(row, "rubricNotes", "Rubric", "채점기준")) || undefined,
         strictMatching,
         options: splitList(pick(row, "options", "Options", "보기")),
-        volume,
-        chapter,
-        sectionTitle,
-        kind,
+        volume, chapter, sectionTitle, kind,
       } satisfies Question;
     })
     .filter(Boolean) as Question[];
 
-  // Glossary
   const parsedGlossary: GlossaryItem[] = gObjs
     .map((row) => {
       const id = toStr(pick(row, "id", "ID"));
       const term = toStr(pick(row, "term", "Term", "용어"));
       const definition = toStr(pick(row, "definition", "Definition", "설명", "정의"));
       if (!id || !term || !definition) return null;
-
       const volume = parseTocVolume(pick(row, "Volume", "권"));
       const chapterRaw = toStr(pick(row, "Chapter", "챕터"));
       const chapter = chapterRaw ? chapterRaw.padStart(2, "0") : undefined;
       const sectionTitle = toStr(pick(row, "SectionName", "SectionTitle", "섹션명")) || undefined;
-
       return {
-        id,
-        term,
-        definition,
+        id, term, definition,
         category: toStr(pick(row, "category", "Category", "분류")) || "미분류",
         imageUrl: toStr(pick(row, "imageUrl", "ImageUrl", "이미지")) || undefined,
         aliases: splitList(pick(row, "aliases", "Aliases", "별칭")),
-        volume,
-        chapter,
-        sectionTitle,
+        volume, chapter, sectionTitle,
       } satisfies GlossaryItem;
     })
     .filter(Boolean) as GlossaryItem[];
 
-  // StudyNotes
-  const parsedStudyNotes: StudyNote[] = sObjs
+  const parsedStudyNotes: StudyNote[] = snObjs
     .map((row) => {
-      const id = toStr(pick(row, "id", "ID"));
-      const volume = parseTocVolume(pick(row, "volume", "Volume", "권"));
-      const chapterRaw = toStr(pick(row, "chapter", "Chapter", "챕터"));
-      const chapter = chapterRaw ? chapterRaw.padStart(2, "0") : "";
-      const title = toStr(pick(row, "title", "Title", "제목"));
+      const id = toStr(pick(row, "id", "ID", "노트ID"));
+      const title = toStr(pick(row, "title", "Title", "제목", "주제"));
       const content = toStr(pick(row, "content", "Content", "내용"));
-      if (!id || !volume || !chapter || !title || !content) return null;
-
+      if (!title || !content) return null;
+      const volume = parseTocVolume(pick(row, "Volume", "권"));
+      const chapterRaw = toStr(pick(row, "Chapter", "챕터"));
+      const chapter = chapterRaw ? chapterRaw.padStart(2, "0") : "01";
       return {
-        id,
-        volume,
-        chapter,
-        title,
-        content,
-        relatedGlossaryIds: splitList(pick(row, "relatedGlossaryIds", "RelatedGlossaryIds", "관련용어")),
-        updatedAt: toStr(pick(row, "updatedAt", "UpdatedAt", "수정일")) || undefined,
+        id: id || `${volume}-${chapter}-${title}`,
+        volume: volume || "Ⅰ",
+        chapter, title, content,
+        relatedGlossaryIds: splitList(pick(row, "relatedGlossaryIds", "RelatedGlossary", "관련용어")),
+        relatedQuestionIds: splitList(pick(row, "relatedQuestionIds", "RelatedQuestions", "관련문제")),
+        updatedAt: new Date().toISOString(),
       } satisfies StudyNote;
     })
     .filter(Boolean) as StudyNote[];
 
-  return {
-    toc,
-    questions: parsedQuestions,
-    glossary: parsedGlossary,
-    studyNotes: parsedStudyNotes,
-  };
+  return { toc, questions: parsedQuestions, glossary: parsedGlossary, studyNotes: parsedStudyNotes };
 }
-

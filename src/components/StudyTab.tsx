@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CheckCircle, XCircle, AlertCircle, ChevronRight, RefreshCw, Send, Star, Image as ImageIcon, Bookmark, BookmarkCheck, BookmarkPlus, Filter, Search } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, ChevronRight, RefreshCw, Send, Star, Image as ImageIcon, Bookmark, BookmarkCheck, BookmarkPlus, Filter, Search, Zap, Target, PenTool, Library } from 'lucide-react';
 import { evaluateAnswer, EvaluationResult } from '../services/gemini';
 import { scoreAnswerLocally } from '../services/localScorer';
 import { RichTextWithTerms } from './TermTooltip';
@@ -14,18 +14,40 @@ interface StudyTabProps {
   savedNotes: IncorrectNote[];
   starredQuestionIds: Array<string | number>;
   onToggleStarred: (questionId: string | number) => void;
+  masteredQuestionIds: Array<string | number>;
+  onToggleMastered: (questionId: string | number) => void;
+  selectedCategory?: string;
   jumpQuestionId: string | number | null;
   onConsumedJump: () => void;
 }
 
-export default function StudyTab({ toc, questions, glossary, onAddNote, savedNotes, starredQuestionIds, onToggleStarred, jumpQuestionId, onConsumedJump }: StudyTabProps) {
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+export default function StudyTab({
+  toc,
+  questions,
+  glossary,
+  onAddNote,
+  savedNotes,
+  starredQuestionIds,
+  onToggleStarred,
+  masteredQuestionIds,
+  onToggleMastered,
+  selectedCategory: initialCategory = 'all',
+  jumpQuestionId,
+  onConsumedJump,
+}: StudyTabProps) {
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory);
+  }, [initialCategory]);
   const [selectedVolume, setSelectedVolume] = useState<TocVolume | 'all'>('all');
   const [selectedChapter, setSelectedChapter] = useState<string>('all');
   const [minFrequency, setMinFrequency] = useState<number>(1);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [onlyStarred, setOnlyStarred] = useState<boolean>(false);
   const [onlyIncorrect, setOnlyIncorrect] = useState<boolean>(false);
+  const [excludeMastered, setExcludeMastered] = useState<boolean>(true);
+  const [isSmartSort, setIsSmartSort] = useState<boolean>(false);
   
   const filteredQuestions = useMemo(() => {
     const s = searchTerm.trim().toLowerCase();
@@ -36,6 +58,7 @@ export default function StudyTab({ toc, questions, glossary, onAddNote, savedNot
       const byChapter = selectedChapter === 'all' || q.chapter === selectedChapter;
       const byStarred = !onlyStarred || starredQuestionIds.includes(q.id);
       const byIncorrect = !onlyIncorrect || savedNotes.some(n => n.questionId === q.id);
+      const byMastered = !excludeMastered || !masteredQuestionIds.includes(q.id);
       const bySearch =
         !s ||
         q.question.toLowerCase().includes(s) ||
@@ -44,9 +67,31 @@ export default function StudyTab({ toc, questions, glossary, onAddNote, savedNot
         (q.keywordsOptional ?? []).some(k => k.toLowerCase().includes(s)) ||
         (q.keywords ?? []).some(k => k.toLowerCase().includes(s));
 
-      return byCategory && byFreq && byVolume && byChapter && byStarred && byIncorrect && bySearch;
+      return byCategory && byFreq && byVolume && byChapter && byStarred && byIncorrect && byMastered && bySearch;
     });
-  }, [questions, selectedCategory, selectedVolume, selectedChapter, minFrequency, searchTerm, onlyStarred, onlyIncorrect, starredQuestionIds, savedNotes]);
+
+    if (isSmartSort) {
+      return result.sort((a, b) => {
+        const noteA = savedNotes.find(n => n.questionId === a.id);
+        const noteB = savedNotes.find(n => n.questionId === b.id);
+        
+        // 1. 복습 주기가 지난 것 우선
+        if (noteA && noteB) {
+          const dueA = new Date(noteA.nextReviewDate).getTime();
+          const dueB = new Date(noteB.nextReviewDate).getTime();
+          if (dueA !== dueB) return dueA - dueB;
+        } else if (noteA) return -1;
+        else if (noteB) return 1;
+
+        // 2. 중요도(출제 빈도) 우선
+        if (b.frequency !== a.frequency) return b.frequency - a.frequency;
+
+        return 0;
+      });
+    }
+
+    return result;
+  }, [questions, selectedCategory, selectedVolume, selectedChapter, minFrequency, searchTerm, onlyStarred, onlyIncorrect, excludeMastered, isSmartSort, starredQuestionIds, masteredQuestionIds, savedNotes]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [userAnswer, setUserAnswer] = useState('');
@@ -79,6 +124,7 @@ export default function StudyTab({ toc, questions, glossary, onAddNote, savedNot
 
   const currentQuestion = filteredQuestions[currentIndex];
   const isStarred = currentQuestion ? starredQuestionIds.includes(currentQuestion.id) : false;
+  const isMastered = currentQuestion ? masteredQuestionIds.includes(currentQuestion.id) : false;
 
   const handleSubmit = async () => {
     if (!userAnswer.trim() || !currentQuestion) return;
@@ -170,418 +216,383 @@ export default function StudyTab({ toc, questions, glossary, onAddNote, savedNot
   }
 
   return (
-    <div className="space-y-6">
-      {/* Filters */}
-      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-4">
-        <div className="flex items-center gap-2">
-          <Filter className="w-5 h-5 text-slate-400" />
-          <span className="font-medium text-slate-700">필터:</span>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {/* Search & Filters */}
+      <section className="glass-card p-6 sm:p-8 rounded-[2.5rem] space-y-6">
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="relative flex-1 group">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 transition-colors" />
             <input
+              type="text"
+              placeholder="문제나 키워드로 검색..."
+              className="w-full pl-11 pr-4 py-3.5 bg-slate-50/50 border border-slate-100 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="문제/키워드 검색..."
-              className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
             />
           </div>
+          <div className="flex gap-2 p-1 bg-slate-100/50 rounded-2xl">
+            <FilterButton 
+              active={onlyIncorrect} 
+              onClick={() => setOnlyIncorrect(!onlyIncorrect)}
+              icon={<AlertCircle className="w-4 h-4" />}
+              label="Review"
+            />
+            <FilterButton 
+              active={onlyStarred} 
+              onClick={() => setOnlyStarred(!onlyStarred)}
+              icon={<Star className="w-4 h-4" />}
+              label="Starred"
+            />
+            <FilterButton 
+              active={isSmartSort} 
+              onClick={() => setIsSmartSort(!isSmartSort)}
+              icon={<Zap className="w-4 h-4" />}
+              label="Smart"
+            />
+          </div>
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <select
+            className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+          >
+            <option value="all">모든 분야</option>
+            {categories.filter(c => c !== 'all').map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+          
+          <select
+            className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             value={selectedVolume}
             onChange={(e) => {
-              const v = e.target.value as any;
-              setSelectedVolume(v);
+              setSelectedVolume(e.target.value as any);
               setSelectedChapter('all');
             }}
-            className="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5"
           >
-            <option value="all">전체 권(Ⅰ~Ⅹ)</option>
-            {volumes.filter(v => v !== 'all').map(v => (
-              <option key={v} value={v}>{v}</option>
-            ))}
+            <option value="all">모든 권</option>
+            {volumes.filter(v => v !== 'all').map(v => <option key={v} value={v}>{v}권</option>)}
           </select>
 
           <select
+            className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-40"
             value={selectedChapter}
             onChange={(e) => setSelectedChapter(e.target.value)}
             disabled={selectedVolume === 'all'}
-            className="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 disabled:opacity-60"
           >
-            <option value="all">전체 챕터</option>
-            {chaptersForVolume.filter(c => c !== 'all').map(c => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-
-          <select 
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5"
-          >
-            <option value="all">모든 영역</option>
-            {categories.filter(c => c !== 'all').map(c => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          
-          <select 
-            value={minFrequency}
-            onChange={(e) => setMinFrequency(Number(e.target.value))}
-            className="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5"
-          >
-            <option value={1}>모든 빈출도</option>
-            <option value={3}>⭐⭐⭐ 이상</option>
-            <option value={4}>⭐⭐⭐⭐ 이상</option>
-            <option value={5}>⭐⭐⭐⭐⭐ (핵심)</option>
+            <option value="all">모든 챕터</option>
+            {chaptersForVolume.filter(c => c !== 'all').map(c => <option key={c} value={c}>{c}</option>)}
           </select>
 
           <button
-            type="button"
-            onClick={() => setOnlyStarred(v => !v)}
-            className={`px-3 py-2.5 rounded-lg text-sm font-medium border transition-colors ${
-              onlyStarred ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+            onClick={() => setExcludeMastered(!excludeMastered)}
+            className={`w-full px-4 py-3 rounded-xl border text-xs font-black transition-all flex items-center justify-center gap-2 ${
+              excludeMastered 
+                ? 'bg-indigo-600 border-indigo-600 text-white shadow-lg shadow-indigo-100' 
+                : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-200'
             }`}
           >
-            별표만
-          </button>
-          <button
-            type="button"
-            onClick={() => setOnlyIncorrect(v => !v)}
-            className={`px-3 py-2.5 rounded-lg text-sm font-medium border transition-colors ${
-              onlyIncorrect ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            오답만
+            <Target className="w-4 h-4" />
+            정복 제외
           </button>
         </div>
-        <div className="flex items-center justify-between">
-          <div className="text-sm font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full">
-            {currentIndex + 1} / {filteredQuestions.length}
+
+        <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+          <div className="flex items-center gap-3">
+             <div className="bg-slate-900 text-white px-4 py-1.5 rounded-full text-xs font-black tracking-widest">
+               {currentIndex + 1} / {filteredQuestions.length}
+             </div>
+             <div className="hidden sm:block h-1 w-24 bg-slate-100 rounded-full overflow-hidden">
+               <motion.div 
+                 className="h-full bg-indigo-600"
+                 initial={{ width: 0 }}
+                 animate={{ width: `${((currentIndex + 1) / filteredQuestions.length) * 100}%` }}
+               />
+             </div>
           </div>
-          {filteredQuestions.length > 1 && (
-            <button
-              onClick={() => {
-                const next = Math.floor(Math.random() * filteredQuestions.length);
-                setCurrentIndex(next);
-                setUserAnswer('');
-                setResult(null);
-                setShowExpected(false);
-                setShowHint(false);
-              }}
-              className="text-sm font-medium px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800"
-            >
-              랜덤 1문제
-            </button>
-          )}
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setCurrentIndex(Math.floor(Math.random() * filteredQuestions.length))}
+            className="text-[11px] font-black uppercase tracking-widest text-slate-400 hover:text-indigo-600 transition-colors"
+          >
+            Shuffle Questions
+          </motion.button>
         </div>
-      </div>
+      </section>
 
-      {/* Progress */}
-      <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+      {/* Main Question Display */}
+      <AnimatePresence mode="wait">
         <motion.div 
-          className="bg-indigo-600 h-full rounded-full"
-          initial={{ width: 0 }}
-          animate={{ width: `${((currentIndex + 1) / filteredQuestions.length) * 100}%` }}
-          transition={{ duration: 0.3 }}
-        />
-      </div>
-
-      {/* Question Card */}
-      <motion.div 
-        key={currentQuestion.id}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden"
-      >
-        <div className="p-6 sm:p-8">
-          <div className="flex flex-wrap justify-between items-start gap-4 mb-4">
-            <div className="flex flex-wrap gap-2 items-center">
-              <span className="inline-block px-3 py-1 text-xs font-semibold tracking-wide text-indigo-700 uppercase bg-indigo-50 rounded-full">
-                {currentQuestion.category}
-              </span>
-              {currentQuestion.volume && (
-                <span className="inline-block px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 rounded-full border border-slate-200">
-                  {currentQuestion.volume}-{currentQuestion.chapter ?? "--"} {currentQuestion.sectionTitle ?? ""}
-                </span>
-              )}
-              <span className="inline-block px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-full border border-emerald-100">
-                {currentQuestion.kind ?? "서술"}
-              </span>
-            </div>
-            <div className="flex text-amber-400">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star key={i} className={`w-4 h-4 ${i < currentQuestion.frequency ? 'fill-current' : 'text-slate-200'}`} />
-              ))}
-            </div>
-          </div>
+          key={currentQuestion.id}
+          initial={{ opacity: 0, y: 30, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -30, scale: 0.98 }}
+          transition={{ duration: 0.4, ease: "circOut" }}
+          className="relative"
+        >
+          {/* Decorative Glow */}
+          <div className="absolute -inset-4 bg-gradient-to-br from-indigo-500/10 to-violet-500/10 blur-3xl -z-10 rounded-[3rem]" />
           
-          <h2 className="text-xl sm:text-2xl font-semibold text-slate-800 leading-snug mb-6">
-            {currentQuestion.question}
-          </h2>
-
-          <div className="flex justify-end mb-4">
-            <button
-              type="button"
-              onClick={() => onToggleStarred(currentQuestion.id)}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium border transition-colors ${
-                isStarred ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {isStarred ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-              {isStarred ? "별표됨" : "별표"}
-            </button>
-          </div>
-
-          {(currentQuestion.imageUrl || currentQuestion.keywords) && (
-            <div className="mb-6">
-              <button 
-                onClick={() => setShowHint(!showHint)}
-                className="flex items-center gap-2 text-sm font-medium text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-lg hover:bg-indigo-100 transition-colors"
-              >
-                <ImageIcon className="w-4 h-4" />
-                {showHint ? '힌트/자료 숨기기' : '힌트/자료 보기'}
-              </button>
-              
-              <AnimatePresence>
-                {showHint && (
-                  <motion.div 
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="mt-4 overflow-hidden"
-                  >
-                    {currentQuestion.imageUrl && (
-                      <img 
-                        src={currentQuestion.imageUrl} 
-                        alt="참고 자료" 
-                        className="w-full max-w-md rounded-xl border border-slate-200 mb-4"
-                        referrerPolicy="no-referrer"
-                      />
-                    )}
-                    {currentQuestion.keywords && (
-                      <div className="flex flex-wrap gap-2">
-                        {currentQuestion.keywords.map((kw, i) => (
-                          <span key={i} className="px-2.5 py-1 bg-slate-100 text-slate-600 text-xs font-medium rounded-md border border-slate-200">
-                            #{kw}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-
-          <div className="space-y-4">
-            {currentQuestion.kind === "단답" && currentQuestion.question.includes("(") ? (
-              <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
-                <p className="text-sm font-medium text-slate-500 mb-2">빈칸에 알맞은 답을 입력하세요:</p>
-                <div className="text-slate-800 leading-relaxed text-lg">
-                  {currentQuestion.question.split(/(\(\d+\))/g).map((part, i) => {
-                    const match = part.match(/\((\d+)\)/);
-                    if (match) {
-                      const num = match[1];
-                      // userAnswer를 "정답1; 정답2" 식으로 관리
-                      const answers = userAnswer.split(";").map(s => s.trim());
-                      const val = answers[parseInt(num) - 1] || "";
-                      
-                      return (
-                        <input
-                          key={i}
-                          type="text"
-                          value={val}
-                          onChange={(e) => {
-                            const newAnswers = [...answers];
-                            const idx = parseInt(num) - 1;
-                            while (newAnswers.length <= idx) newAnswers.push("");
-                            newAnswers[idx] = e.target.value;
-                            setUserAnswer(newAnswers.join("; "));
-                          }}
-                          placeholder={`(${num})`}
-                          className="mx-1 px-2 py-1 w-24 border-b-2 border-indigo-300 focus:border-indigo-600 bg-transparent outline-none text-center font-bold text-indigo-700"
-                        />
-                      );
-                    }
-                    return <span key={i}>{part}</span>;
-                  })}
+          <div className="glass-card overflow-hidden rounded-[2.5rem] border-white/40 shadow-2xl shadow-indigo-100/20">
+            <div className="p-8 sm:p-12">
+              <div className="flex flex-wrap justify-between items-center gap-6 mb-10">
+                <div className="flex gap-2">
+                  <span className="px-4 py-1.5 bg-indigo-600 text-white text-[11px] font-black uppercase tracking-widest rounded-full shadow-lg shadow-indigo-100">
+                    {currentQuestion.category}
+                  </span>
+                  {currentQuestion.volume && (
+                    <span className="px-4 py-1.5 bg-slate-900 text-white text-[11px] font-black uppercase tracking-widest rounded-full">
+                      V{currentQuestion.volume} {currentQuestion.chapter ? `· CH${currentQuestion.chapter}` : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-1.5">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className={`w-2 h-2 rounded-full ${i < currentQuestion.frequency ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]' : 'bg-slate-200'}`} />
+                  ))}
                 </div>
               </div>
-            ) : (
-              <>
-                {(currentQuestion.kind === "분류" || currentQuestion.kind === "순서" || currentQuestion.kind === "나열") && currentQuestion.options && (
-                  <div className="flex flex-wrap gap-2 p-3 bg-slate-50 border border-slate-200 rounded-t-xl border-b-0">
-                    <span className="text-xs font-bold text-slate-400 w-full mb-1">보기 (클릭하여 입력):</span>
-                    {currentQuestion.options.map((opt, i) => (
-                      <button
-                        key={i}
-                        onClick={() => {
-                          const separator = (currentQuestion.kind === "순서") ? " -> " : "; ";
-                          setUserAnswer(prev => prev ? `${prev}${separator}${opt}` : opt);
-                        }}
-                        className="px-2 py-1 bg-white border border-slate-200 rounded text-xs font-medium hover:bg-indigo-50 hover:border-indigo-200 transition-colors"
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <textarea
-                  value={userAnswer}
-                  onChange={(e) => setUserAnswer(e.target.value)}
-                  disabled={isEvaluating || result !== null}
-                  placeholder={
-                    currentQuestion.kind === "계산"
-                      ? "풀이 과정(핵심 식)과 최종 답을 작성해주세요."
-                      : currentQuestion.kind === "순서"
-                        ? "시공 순서를 입력하세요. (보기 클릭 또는 직접 입력)"
-                        : currentQuestion.kind === "분류"
-                          ? "항목을 구분하여 작성하세요. (예: 공통가설: A, B; 직접가설: C, D)"
-                          : "답안을 작성해주세요. (핵심 키워드 위주로 작성해도 문맥을 파악합니다)"
-                  }
-                  className={`w-full min-h-[160px] p-4 text-slate-700 bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all resize-y disabled:opacity-60 disabled:cursor-not-allowed ${
-                    (currentQuestion.kind === "분류" || currentQuestion.kind === "순서") && currentQuestion.options ? "rounded-b-xl" : "rounded-xl"
-                  }`}
-                />
-              </>
-            )}
 
-            {currentQuestion.kind === "계산" && (currentQuestion.formulaExpected || currentQuestion.units) && (
-              <div className="text-xs text-slate-500 bg-slate-100 border border-slate-200 rounded-xl p-3">
-                {currentQuestion.formulaExpected && (
-                  <div className="mb-1">
-                    <span className="font-semibold text-slate-600">기대 식:</span> {currentQuestion.formulaExpected}
-                  </div>
-                )}
-                {currentQuestion.units && (
-                  <div>
-                    <span className="font-semibold text-slate-600">단위:</span> {currentQuestion.units}
-                  </div>
-                )}
-              </div>
-            )}
-            
-            {!result && (
-              <div className="flex justify-end">
-                <button
-                  onClick={handleSubmit}
-                  disabled={isEvaluating || !userAnswer.trim()}
-                  className="flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 focus:ring-4 focus:ring-indigo-100 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isEvaluating ? (
-                    <>
-                      <RefreshCw className="w-5 h-5 animate-spin" />
-                      <span>채점 중...</span>
-                    </>
+              <h2 className="text-3xl sm:text-4xl font-black text-slate-800 leading-[1.2] mb-12 tracking-tight">
+                {currentQuestion.question}
+              </h2>
+
+              <div className="space-y-8">
+                {/* Answer Inputs (Conceptual Overhaul) */}
+                <div className="relative group">
+                  {currentQuestion.kind === "단답" && currentQuestion.question.includes("(") ? (
+                    <div className="p-8 bg-slate-50/50 rounded-[2rem] border border-slate-100/50">
+                       <div className="flex items-center gap-3 mb-6 text-slate-400">
+                         <PenTool className="w-4 h-4" />
+                         <span className="text-xs font-black uppercase tracking-widest">Fill in the blanks</span>
+                       </div>
+                       <div className="text-slate-700 text-xl font-medium leading-relaxed">
+                        {currentQuestion.question.split(/(\(\d+\))/g).map((part, i) => {
+                          const match = part.match(/\((\d+)\)/);
+                          if (match) {
+                            const num = match[1];
+                            const answers = userAnswer.split(";").map(s => s.trim());
+                            const val = answers[parseInt(num) - 1] || "";
+                            return (
+                              <input
+                                key={i}
+                                type="text"
+                                value={val}
+                                onChange={(e) => {
+                                  const newAnswers = [...answers];
+                                  const idx = parseInt(num) - 1;
+                                  while (newAnswers.length <= idx) newAnswers.push("");
+                                  newAnswers[idx] = e.target.value;
+                                  setUserAnswer(newAnswers.join("; "));
+                                }}
+                                className="mx-2 px-4 py-1 w-32 border-b-4 border-indigo-200 focus:border-indigo-500 bg-transparent outline-none text-center font-bold text-indigo-700 transition-colors"
+                                placeholder={num}
+                              />
+                            );
+                          }
+                          return <span key={i}>{part}</span>;
+                        })}
+                       </div>
+                    </div>
                   ) : (
-                    <>
-                      <Send className="w-5 h-5" />
-                      <span>답안 제출</span>
-                    </>
+                    <div className="relative">
+                       {currentQuestion.options && (
+                         <div className="flex flex-wrap gap-2 mb-4 p-4 bg-slate-50/50 rounded-3xl border border-slate-100">
+                           <span className="w-full text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Pick options</span>
+                           {currentQuestion.options.map((opt, i) => (
+                             <motion.button
+                               key={i}
+                               whileHover={{ scale: 1.05 }}
+                               whileTap={{ scale: 0.95 }}
+                               onClick={() => {
+                                 const sep = currentQuestion.kind === "순서" ? " -> " : "; ";
+                                 setUserAnswer(p => p ? p + sep + opt : opt);
+                               }}
+                               className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:border-indigo-400 hover:text-indigo-600 transition-all shadow-sm"
+                             >
+                               {opt}
+                             </motion.button>
+                           ))}
+                         </div>
+                       )}
+                       <textarea
+                        value={userAnswer}
+                        onChange={(e) => setUserAnswer(e.target.value)}
+                        placeholder="이곳에 정답을 작성하세요..."
+                        className="w-full min-h-[180px] p-8 text-xl font-medium text-slate-800 bg-slate-50/50 border-2 border-slate-100 rounded-[2rem] focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all outline-none resize-none"
+                      />
+                    </div>
                   )}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </motion.div>
+                </div>
 
-      {/* Result Area */}
+                <div className="flex flex-wrap items-center justify-between gap-6">
+                  <div className="flex gap-4">
+                    <ActionButton 
+                      active={isStarred} 
+                      onClick={() => onToggleStarred(currentQuestion.id)}
+                      icon={<Star className={`w-5 h-5 ${isStarred ? 'fill-current' : ''}`} />}
+                      color="amber"
+                    />
+                    <ActionButton 
+                      active={isMastered} 
+                      onClick={() => onToggleMastered(currentQuestion.id)}
+                      icon={<Target className={`w-5 h-5 ${isMastered ? 'fill-current' : ''}`} />}
+                      color="emerald"
+                    />
+                    <ActionButton 
+                      active={showHint} 
+                      onClick={() => setShowHint(!showHint)}
+                      icon={<ImageIcon className="w-5 h-5" />}
+                      color="indigo"
+                    />
+                  </div>
+                  
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleSubmit}
+                    disabled={isEvaluating || !userAnswer.trim()}
+                    className="px-10 py-5 bg-slate-900 text-white rounded-3xl font-black uppercase tracking-widest text-sm shadow-xl shadow-slate-200 hover:bg-indigo-600 transition-all disabled:opacity-50 disabled:grayscale flex items-center gap-3"
+                  >
+                    {isEvaluating ? <RefreshCw className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
+                    <span>Submit Answer</span>
+                  </motion.button>
+                </div>
+              </div>
+            </div>
+
+            {/* Hint Panel */}
+            <AnimatePresence>
+              {showHint && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="bg-indigo-50/50 border-t border-indigo-100 overflow-hidden"
+                >
+                  <div className="p-8 sm:p-12">
+                    <h4 className="text-xs font-black uppercase tracking-widest text-indigo-400 mb-6 flex items-center gap-2">
+                       <Library className="w-4 h-4" /> Reference Materials
+                    </h4>
+                    <div className="space-y-6">
+                      {currentQuestion.imageUrl && (
+                        <img src={currentQuestion.imageUrl} className="rounded-3xl border-4 border-white shadow-xl max-w-full" alt="Hint" />
+                      )}
+                      {currentQuestion.keywords && (
+                        <div className="flex flex-wrap gap-2">
+                          {currentQuestion.keywords.map(k => (
+                            <span key={k} className="px-4 py-2 bg-white text-indigo-600 text-xs font-black rounded-xl border border-indigo-100">#{k}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Evaluation Results */}
       <AnimatePresence>
         {result && (
           <motion.div
-            initial={{ opacity: 0, height: 0, y: 20 }}
-            animate={{ opacity: 1, height: 'auto', y: 0 }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className={`rounded-[2.5rem] border-2 p-8 sm:p-12 ${
+              result.status === 'CORRECT' ? 'bg-emerald-50 border-emerald-100 text-emerald-900' :
+              result.status === 'PARTIAL' ? 'bg-amber-50 border-amber-100 text-amber-900' :
+              'bg-rose-50 border-rose-100 text-rose-900'
+            }`}
           >
-            <div className={`p-6 sm:p-8 rounded-2xl border mb-6 ${
-              result.status === 'CORRECT' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
-              result.status === 'PARTIAL' ? 'bg-amber-50 border-amber-200 text-amber-800' :
-              'bg-rose-50 border-rose-200 text-rose-800'
-            }`}>
-              <div className="flex items-start gap-4 mb-4">
-                <div className="mt-1">
-                  {result.status === 'CORRECT' && <CheckCircle className="w-6 h-6 text-emerald-500" />}
-                  {result.status === 'PARTIAL' && <AlertCircle className="w-6 h-6 text-amber-500" />}
-                  {result.status === 'INCORRECT' && <XCircle className="w-6 h-6 text-rose-500" />}
-                </div>
-                <div className="flex-1">
-                  <div className="flex justify-between items-start gap-4">
-                    <h3 className="text-lg font-bold mb-2">
-                      {result.status === 'CORRECT' ? '정답입니다!' :
-                       result.status === 'PARTIAL' ? '부분 점수 (보완 필요)' : '오답입니다'}
-                    </h3>
-                    
-                    {(result.status === 'INCORRECT' || result.status === 'PARTIAL') && (
-                      <button
-                        onClick={handleSaveToNote}
-                        disabled={isAlreadySaved}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                          isAlreadySaved 
-                            ? 'bg-slate-200 text-slate-500 cursor-not-allowed' 
-                            : 'bg-white/60 hover:bg-white text-rose-700 shadow-sm border border-rose-200/50'
-                        }`}
-                      >
-                        <BookmarkPlus className="w-4 h-4" />
-                        {isAlreadySaved ? '오답노트 저장됨' : '오답노트 추가'}
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-sm leading-relaxed opacity-90 whitespace-pre-wrap mt-2">
-                    <RichTextWithTerms text={result.feedback} glossary={glossary} className="whitespace-pre-wrap" />
-                  </p>
-                </div>
+            <div className="flex flex-col sm:flex-row gap-8">
+              <div className="p-6 bg-white rounded-3xl shadow-sm h-fit">
+                 {result.status === 'CORRECT' && <CheckCircle className="w-12 h-12 text-emerald-500" />}
+                 {result.status === 'PARTIAL' && <AlertCircle className="w-12 h-12 text-amber-500" />}
+                 {result.status === 'INCORRECT' && <XCircle className="w-12 h-12 text-rose-500" />}
               </div>
-
-              <div className="mt-6 pt-6 border-t border-current/10">
-                <button 
-                  onClick={() => setShowExpected(!showExpected)}
-                  className="text-sm font-semibold underline underline-offset-4 opacity-80 hover:opacity-100 transition-opacity"
-                >
-                  {showExpected ? '모범 답안 숨기기' : '모범 답안 확인하기'}
-                </button>
+              <div className="flex-1 space-y-6">
+                <div className="flex justify-between items-start">
+                  <h3 className="text-2xl font-black tracking-tight">
+                    {result.status === 'CORRECT' ? 'PERFECT SCORE!' : 
+                     result.status === 'PARTIAL' ? 'ALMOST THERE' : 'KEEP GOING'}
+                  </h3>
+                  <button
+                    onClick={handleSaveToNote}
+                    disabled={isAlreadySaved}
+                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+                      isAlreadySaved ? 'bg-slate-100 border-slate-200 text-slate-400' : 'bg-white border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white'
+                    }`}
+                  >
+                    {isAlreadySaved ? 'Saved to Note' : 'Add to Mistakes'}
+                  </button>
+                </div>
                 
-                <AnimatePresence>
+                <p className="text-lg leading-relaxed font-medium">
+                  <RichTextWithTerms text={result.feedback} glossary={glossary} />
+                </p>
+
+                <div className="pt-6 border-t border-current/10 space-y-4">
+                  <button 
+                    onClick={() => setShowExpected(!showExpected)}
+                    className="text-xs font-black uppercase tracking-widest opacity-60 hover:opacity-100"
+                  >
+                    {showExpected ? '- Hide Solution' : '+ View Solution'}
+                  </button>
                   {showExpected && (
-                    <motion.div 
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="mt-4 p-4 bg-white/50 rounded-xl"
-                    >
-                      <p className="text-sm font-medium opacity-70 mb-1">모범 답안 및 채점 기준:</p>
-                      <p className="text-sm font-medium">
-                        <RichTextWithTerms text={currentQuestion.expectedAnswer} glossary={glossary} className="whitespace-pre-wrap" />
-                      </p>
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="bg-white/40 p-6 rounded-3xl text-sm font-bold">
+                       <RichTextWithTerms text={currentQuestion.expectedAnswer} glossary={glossary} />
                     </motion.div>
                   )}
-                </AnimatePresence>
-              </div>
-            </div>
+                </div>
 
-            <div className="flex justify-between items-center">
-              <button
-                onClick={handleRetry}
-                className="px-5 py-2.5 text-slate-600 font-medium hover:bg-slate-200 rounded-xl transition-colors"
-              >
-                다시 풀기
-              </button>
-              
-              <button
-                onClick={handleNext}
-                disabled={currentIndex === filteredQuestions.length - 1}
-                className="flex items-center gap-2 px-6 py-3 bg-slate-900 text-white font-medium rounded-xl hover:bg-slate-800 focus:ring-4 focus:ring-slate-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>다음 문제</span>
-                <ChevronRight className="w-5 h-5" />
-              </button>
+                <div className="flex gap-4 pt-6">
+                  <button onClick={handleRetry} className="px-6 py-3 bg-white/50 hover:bg-white rounded-2xl text-xs font-black uppercase tracking-widest transition-colors">Retry</button>
+                  <button onClick={handleNext} className="flex-1 px-6 py-3 bg-slate-900 text-white rounded-2xl text-xs font-black uppercase tracking-widest transition-colors shadow-lg shadow-slate-200 flex items-center justify-center gap-2">
+                    Next Question <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function FilterButton({ active, onClick, icon, label }: any) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all ${
+        active 
+          ? 'bg-white text-indigo-600 shadow-sm shadow-indigo-100' 
+          : 'text-slate-400 hover:text-slate-600 hover:bg-white/30'
+      }`}
+    >
+      {icon}
+      <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+}
+
+function ActionButton({ active, onClick, icon, color }: any) {
+  const colors: any = {
+    amber: active ? 'bg-amber-100 text-amber-600 border-amber-200' : 'bg-slate-50 text-slate-400 border-slate-100 hover:border-amber-200 hover:text-amber-500',
+    emerald: active ? 'bg-emerald-100 text-emerald-600 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-100 hover:border-emerald-200 hover:text-emerald-500',
+    indigo: active ? 'bg-indigo-100 text-indigo-600 border-indigo-200' : 'bg-slate-50 text-slate-400 border-slate-100 hover:border-indigo-200 hover:text-indigo-500'
+  };
+  return (
+    <motion.button
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.95 }}
+      onClick={onClick}
+      className={`p-4 rounded-3xl border-2 transition-all ${colors[color]}`}
+    >
+      {icon}
+    </motion.button>
   );
 }

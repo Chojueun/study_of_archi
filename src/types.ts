@@ -46,6 +46,7 @@ export interface IncorrectNote {
 export interface UserState {
   userId: string;
   starredQuestionIds: Array<string | number>;
+  masteredQuestionIds: Array<string | number>;
   incorrectNotes: IncorrectNote[];
   updatedAt: string; // ISO
 }
@@ -99,5 +100,7 @@ export interface StudyNote {
   content: string;
   /** 내용에 포함된 용어 id/term를 미리 연결(선택) */
   relatedGlossaryIds?: string[];
+  /** 내용과 관련된 문제 ID 연결 */
+  relatedQuestionIds?: Array<string | number>;
   updatedAt?: string;
 }

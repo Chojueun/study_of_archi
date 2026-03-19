@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Calendar, Clock, Trash2, Edit3, Save, AlertCircle, Play } from 'lucide-react';
 import { RichTextWithTerms } from './TermTooltip';
 import { GlossaryItem, IncorrectNote, Question } from '../types';
@@ -21,9 +21,6 @@ export default function NotesTab({ questions, glossary, notes, onUpdate, onDelet
   const [editMemo, setEditMemo] = useState('');
   const [editDate, setEditDate] = useState('');
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   const filteredNotes = useMemo(() => {
     let result = [...notes];
     if (filter === 'review_today') {
@@ -32,7 +29,6 @@ export default function NotesTab({ questions, glossary, notes, onUpdate, onDelet
     if (showOnlyStarred) {
       result = result.filter(n => starredQuestionIds.includes(n.questionId));
     }
-    // Sort by date added descending
     return result.sort((a, b) => new Date(b.dateAdded).getTime() - new Date(a.dateAdded).getTime());
   }, [notes, filter, showOnlyStarred, starredQuestionIds]);
 
@@ -53,161 +49,190 @@ export default function NotesTab({ questions, glossary, notes, onUpdate, onDelet
 
   if (notes.length === 0) {
     return (
-      <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
-        <div className="bg-slate-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Clock className="w-8 h-8 text-slate-400" />
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="text-center py-32 glass-card rounded-[3rem] border-white/40"
+      >
+        <div className="bg-slate-50 w-24 h-24 rounded-[2rem] flex items-center justify-center mx-auto mb-8 shadow-inner">
+          <Clock className="w-10 h-10 text-slate-300" />
         </div>
-        <h3 className="text-lg font-medium text-slate-800 mb-2">오답노트가 비어있습니다</h3>
-        <p className="text-slate-500">학습 중 틀린 문제를 오답노트에 추가해보세요.</p>
-      </div>
+        <h3 className="text-3xl font-black text-slate-800 mb-4 tracking-tight">Your mistake note is empty</h3>
+        <p className="text-slate-400 font-medium max-w-xs mx-auto">Mastered questions? Let's add some challenging ones to review later.</p>
+      </motion.div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex gap-2 mb-6">
-        <button
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex flex-wrap gap-2 p-1.5 bg-slate-100/50 rounded-2xl w-fit">
+        <FilterButton 
+          active={filter === 'all'} 
           onClick={() => setFilter('all')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            filter === 'all' ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          전체 보기
-        </button>
-        <button
+          label="All Mistakes"
+        />
+        <FilterButton 
+          active={filter === 'review_today'} 
           onClick={() => setFilter('review_today')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            filter === 'review_today' ? 'bg-rose-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <AlertCircle className="w-4 h-4" />
-          복습 필요
-        </button>
-        <button
-          onClick={() => setShowOnlyStarred(v => !v)}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            showOnlyStarred ? 'bg-amber-500 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          별표만
-        </button>
+          icon={<AlertCircle className="w-4 h-4" />}
+          label="Review Today"
+        />
+        <FilterButton 
+          active={showOnlyStarred} 
+          onClick={() => setShowOnlyStarred(!showOnlyStarred)}
+          label="Starred Only"
+        />
       </div>
 
-      <div className="space-y-4">
-        {filteredNotes.map(note => {
-          const question = questions.find(q => q.id === note.questionId);
-          if (!question) return null;
+      <div className="grid gap-6">
+        <AnimatePresence mode="popLayout">
+          {filteredNotes.map((note, idx) => {
+            const question = questions.find(q => q.id === note.questionId);
+            if (!question) return null;
 
-          const isReviewNeeded = new Date(note.nextReviewDate) <= new Date();
-          const isEditing = editingId === note.id;
+            const isReviewNeeded = new Date(note.nextReviewDate) <= new Date();
+            const isEditing = editingId === note.id;
 
-          return (
-            <motion.div
-              key={note.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={`bg-white rounded-2xl border overflow-hidden ${
-                isReviewNeeded ? 'border-rose-200 shadow-sm' : 'border-slate-200'
-              }`}
-            >
-              {isReviewNeeded && (
-                <div className="bg-rose-50 px-4 py-2 border-b border-rose-100 flex items-center gap-2 text-rose-700 text-sm font-medium">
-                  <AlertCircle className="w-4 h-4" />
-                  오늘 복습이 필요한 문제입니다!
-                </div>
-              )}
-              
-              <div className="p-5 sm:p-6">
-                <div className="flex justify-between items-start mb-4">
-                  <span className="inline-block px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 rounded-md">
-                    {question.category}
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => onOpenQuestion(question.id)}
-                      className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
-                      title="다시 풀기"
-                    >
-                      <Play className="w-4 h-4" />
-                    </button>
-                    {!isEditing && (
-                      <button onClick={() => startEdit(note)} className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors">
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                    )}
-                    <button onClick={() => onDelete(note.id)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <h3 className="text-lg font-medium text-slate-800 mb-4">{question.question}</h3>
-                
-                <div className="space-y-3 mb-6">
-                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
-                    <p className="text-xs font-medium text-slate-500 mb-1">나의 답안:</p>
-                    <p className="text-sm text-slate-700">{note.userAnswer}</p>
-                  </div>
-                  <div className="bg-amber-50 p-3 rounded-lg border border-amber-100">
-                    <p className="text-xs font-medium text-amber-700 mb-1">AI 피드백:</p>
-                    <p className="text-sm text-amber-800">
-                      <RichTextWithTerms text={note.feedback} glossary={glossary} className="whitespace-pre-wrap" />
-                    </p>
-                  </div>
-                </div>
-
-                {isEditing ? (
-                  <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100 space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">나만의 오답 메모 (틀린 이유 등)</label>
-                      <textarea
-                        value={editMemo}
-                        onChange={(e) => setEditMemo(e.target.value)}
-                        className="w-full p-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                        rows={3}
-                        placeholder="왜 틀렸는지, 무엇을 외워야 하는지 적어보세요."
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">다음 복습일</label>
-                      <input
-                        type="date"
-                        value={editDate}
-                        onChange={(e) => setEditDate(e.target.value)}
-                        className="w-full p-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                      />
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <button onClick={() => setEditingId(null)} className="px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-200 rounded-lg">
-                        취소
-                      </button>
-                      <button onClick={() => saveEdit(note)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">
-                        <Save className="w-4 h-4" />
-                        저장
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-slate-100">
-                    {note.userMemo ? (
-                      <div className="flex-1">
-                        <p className="text-xs font-medium text-slate-500 mb-1">나의 메모:</p>
-                        <p className="text-sm text-slate-700">{note.userMemo}</p>
-                      </div>
-                    ) : (
-                      <div className="flex-1 text-sm text-slate-400 italic">메모가 없습니다.</div>
-                    )}
-                    <div className="flex items-center gap-1.5 text-sm font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg shrink-0">
-                      <Calendar className="w-4 h-4" />
-                      다음 복습: {new Date(note.nextReviewDate).toLocaleDateString()}
-                    </div>
+            return (
+              <motion.div
+                key={note.id}
+                layout
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ delay: idx * 0.05 }}
+                className={`glass-card rounded-[2.5rem] overflow-hidden group border-2 transition-colors ${
+                  isReviewNeeded ? 'border-rose-100/50' : 'border-white/40'
+                }`}
+              >
+                {isReviewNeeded && (
+                  <div className="bg-rose-500/10 px-8 py-3 flex items-center gap-3 text-rose-600 text-[10px] font-black uppercase tracking-widest border-b border-rose-100/30">
+                    <AlertCircle className="w-4 h-4" />
+                    Review needed today
                   </div>
                 )}
-              </div>
-            </motion.div>
-          );
-        })}
+                
+                <div className="p-8 sm:p-10">
+                  <div className="flex justify-between items-start mb-6">
+                    <div className="flex gap-2">
+                       <span className="px-3 py-1 bg-indigo-600 text-white text-[10px] font-black uppercase tracking-widest rounded-full">
+                        {question.category}
+                      </span>
+                      {isReviewNeeded && (
+                        <span className="px-3 py-1 bg-rose-600 text-white text-[10px] font-black uppercase tracking-widest rounded-full">
+                          Due
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <ActionButton icon={<Play className="w-4 h-4" />} onClick={() => onOpenQuestion(question.id)} color="emerald" title="Retry" />
+                      {!isEditing && <ActionButton icon={<Edit3 className="w-4 h-4" />} onClick={() => startEdit(note)} color="indigo" title="Edit" />}
+                      <ActionButton icon={<Trash2 className="w-4 h-4" />} onClick={() => onDelete(note.id)} color="rose" title="Delete" />
+                    </div>
+                  </div>
+
+                  <h3 className="text-xl sm:text-2xl font-black text-slate-800 mb-8 leading-tight tracking-tight">
+                    {question.question}
+                  </h3>
+                  
+                  <div className="grid sm:grid-cols-2 gap-4 mb-8">
+                    <div className="bg-slate-50/50 p-6 rounded-3xl border border-slate-100/50">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Your Answer</p>
+                      <p className="text-slate-700 font-medium">{note.userAnswer}</p>
+                    </div>
+                    <div className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100/50">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-amber-500 mb-3">AI Feedback</p>
+                      <div className="text-amber-900/80 font-medium text-sm leading-relaxed">
+                        <RichTextWithTerms text={note.feedback} glossary={glossary} />
+                      </div>
+                    </div>
+                  </div>
+
+                  {isEditing ? (
+                    <motion.div 
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="bg-white/60 p-8 rounded-[2rem] border border-indigo-100 space-y-6"
+                    >
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Personal Study Note</label>
+                          <textarea
+                            value={editMemo}
+                            onChange={(e) => setEditMemo(e.target.value)}
+                            className="w-full p-4 text-sm bg-white border border-slate-100 rounded-2xl focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all outline-none resize-none"
+                            rows={3}
+                            placeholder="Write down why you missed this..."
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Next Review Schedule</label>
+                          <input
+                            type="date"
+                            value={editDate}
+                            onChange={(e) => setEditDate(e.target.value)}
+                            className="w-full p-4 text-sm bg-white border border-slate-100 rounded-2xl focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-3">
+                        <button onClick={() => setEditingId(null)} className="px-6 py-2.5 text-xs font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors">Cancel</button>
+                        <button onClick={() => saveEdit(note)} className="flex items-center gap-2 px-8 py-2.5 bg-indigo-600 text-white rounded-xl text-xs font-black uppercase tracking-widest shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all">
+                          <Save className="w-4 h-4" /> Save Changes
+                        </button>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pt-8 border-t border-slate-100/50">
+                      <div className="flex-1">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">My Note</p>
+                        <p className="text-slate-600 font-medium italic">{note.userMemo || "No personal notes yet."}</p>
+                      </div>
+                      <div className="flex items-center gap-3 px-5 py-2.5 bg-slate-900 rounded-2xl text-[11px] font-black text-white shadow-xl shadow-slate-100">
+                        <Calendar className="w-4 h-4 text-indigo-400" />
+                        Next: {new Date(note.nextReviewDate).toLocaleDateString()}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+function FilterButton({ active, onClick, icon, label }: any) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all ${
+        active 
+          ? 'bg-white text-indigo-600 shadow-sm shadow-indigo-100' 
+          : 'text-slate-400 hover:text-slate-600 hover:bg-white/30'
+      }`}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function ActionButton({ icon, onClick, color, title }: any) {
+  const colors: any = {
+    indigo: 'text-indigo-400 hover:text-indigo-600 hover:bg-indigo-50',
+    rose: 'text-rose-400 hover:text-rose-600 hover:bg-rose-50',
+    emerald: 'text-emerald-400 hover:text-emerald-600 hover:bg-emerald-50'
+  };
+  return (
+    <button 
+      onClick={onClick} 
+      className={`p-2.5 rounded-xl transition-all ${colors[color]}`}
+      title={title}
+    >
+      {icon}
+    </button>
   );
 }
