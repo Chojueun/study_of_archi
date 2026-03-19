@@ -1,5 +1,5 @@
 export interface Question {
-  id: number;
+  id: string | number;
   /**
    * 기존 분류(하위 호환): 예) "토공사", "철근콘크리트공사"
    * - 새 목차 필드(volume/chapter/sectionTitle)로 점진 이전
@@ -29,11 +29,13 @@ export interface Question {
   formulaExpected?: string; // 예: "V = (h/6) * (A + a + 4*M)"
   units?: string; // 예: "m³"
   rubricNotes?: string; // 채점 유의사항
+  strictMatching?: boolean; // TRUE 시 키워드 매칭보다 전체 일치 우선
+  options?: string[]; // 나열형/순서형/선택형 보기
 }
 
 export interface IncorrectNote {
   id: string;
-  questionId: number;
+  questionId: string | number;
   userAnswer: string;
   feedback: string;
   userMemo: string;
@@ -43,7 +45,7 @@ export interface IncorrectNote {
 
 export interface UserState {
   userId: string;
-  starredQuestionIds: number[];
+  starredQuestionIds: Array<string | number>;
   incorrectNotes: IncorrectNote[];
   updatedAt: string; // ISO
 }
@@ -77,7 +79,7 @@ export type TocVolume =
   | "Ⅸ"
   | "Ⅹ";
 
-export type QuestionKind = "서술" | "계산" | "식제시";
+export type QuestionKind = "서술" | "단답" | "분류" | "순서" | "계산";
 
 export interface TocNode {
   volume: TocVolume;

@@ -138,35 +138,39 @@ export async function pullFromGoogleSheet(sheetUrlOrId: string): Promise<{
   // Questions
   const parsedQuestions: Question[] = qObjs
     .map((row) => {
-      const idNum = toNum(pick(row, "id", "ID", "문항ID"));
-      if (!idNum) return null;
+      const id = toStr(pick(row, "id", "ID", "문항ID"));
+      if (!id) return null;
 
       const volume = parseTocVolume(pick(row, "Volume", "권"));
       const chapterRaw = toStr(pick(row, "Chapter", "챕터"));
       const chapter = chapterRaw ? chapterRaw.padStart(2, "0") : undefined;
       const sectionTitle = toStr(pick(row, "SectionName", "SectionTitle", "Section", "섹션명")) || undefined;
 
-      const category = toStr(pick(row, "category", "Category", "분류")) || "미분류";
+      const category = toStr(pick(row, "category", "Category", "CatID", "분류")) || "미분류";
       const frequency = toNum(pick(row, "frequency", "Frequency", "빈출", "중요도")) ?? 1;
-      const question = toStr(pick(row, "question", "Question", "문제"));
+      const question = toStr(pick(row, "question", "Question", "Content", "문제"));
       const expectedAnswer = toStr(pick(row, "expectedAnswer", "ExpectedAnswer", "정답", "모범답안", "답안"));
       if (!question || !expectedAnswer) return null;
 
-      const kind = (toStr(pick(row, "kind", "Kind", "유형")) as any) || undefined;
+      const kind = (toStr(pick(row, "kind", "Kind", "유형")) as any) || "서술";
+      const strictMatching = pick(row, "strictMatching", "Strict_Matching", "StrictMatching") === true || 
+                             toStr(pick(row, "strictMatching", "Strict_Matching")).toUpperCase() === "TRUE";
 
       return {
-        id: idNum,
+        id,
         category,
         frequency,
         question,
         expectedAnswer,
         imageUrl: toStr(pick(row, "imageUrl", "ImageUrl", "이미지")) || undefined,
         keywords: splitList(pick(row, "keywords", "Keywords", "키워드")),
-        keywordsRequired: splitList(pick(row, "keywordsRequired", "RequiredKeywords", "필수키워드")),
+        keywordsRequired: splitList(pick(row, "keywordsRequired", "Keywords_Required", "RequiredKeywords", "필수키워드")),
         keywordsOptional: splitList(pick(row, "keywordsOptional", "OptionalKeywords", "선택키워드")),
         formulaExpected: toStr(pick(row, "formulaExpected", "Formula", "식")) || undefined,
         units: toStr(pick(row, "units", "Units", "단위")) || undefined,
         rubricNotes: toStr(pick(row, "rubricNotes", "Rubric", "채점기준")) || undefined,
+        strictMatching,
+        options: splitList(pick(row, "options", "Options", "보기")),
         volume,
         chapter,
         sectionTitle,

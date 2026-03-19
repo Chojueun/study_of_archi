@@ -12,9 +12,9 @@ interface StudyTabProps {
   glossary: GlossaryItem[];
   onAddNote: (note: IncorrectNote) => void;
   savedNotes: IncorrectNote[];
-  starredQuestionIds: number[];
-  onToggleStarred: (questionId: number) => void;
-  jumpQuestionId: number | null;
+  starredQuestionIds: Array<string | number>;
+  onToggleStarred: (questionId: string | number) => void;
+  jumpQuestionId: string | number | null;
   onConsumedJump: () => void;
 }
 
@@ -376,21 +376,79 @@ export default function StudyTab({ toc, questions, glossary, onAddNote, savedNot
           )}
 
           <div className="space-y-4">
-            <textarea
-              value={userAnswer}
-              onChange={(e) => setUserAnswer(e.target.value)}
-              disabled={isEvaluating || result !== null}
-              placeholder={
-                currentQuestion.kind === "식제시"
-                  ? "식을 작성해주세요. (예: V = ... / 단위가 있으면 함께)"
-                  : currentQuestion.kind === "계산"
-                    ? "풀이 과정(핵심 식)과 최종 답을 작성해주세요."
-                    : "답안을 작성해주세요. (핵심 키워드 위주로 작성해도 문맥을 파악합니다)"
-              }
-              className="w-full min-h-[160px] p-4 text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all resize-y disabled:opacity-60 disabled:cursor-not-allowed"
-            />
+            {currentQuestion.kind === "단답" && currentQuestion.question.includes("(") ? (
+              <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
+                <p className="text-sm font-medium text-slate-500 mb-2">빈칸에 알맞은 답을 입력하세요:</p>
+                <div className="text-slate-800 leading-relaxed text-lg">
+                  {currentQuestion.question.split(/(\(\d+\))/g).map((part, i) => {
+                    const match = part.match(/\((\d+)\)/);
+                    if (match) {
+                      const num = match[1];
+                      // userAnswer를 "정답1; 정답2" 식으로 관리
+                      const answers = userAnswer.split(";").map(s => s.trim());
+                      const val = answers[parseInt(num) - 1] || "";
+                      
+                      return (
+                        <input
+                          key={i}
+                          type="text"
+                          value={val}
+                          onChange={(e) => {
+                            const newAnswers = [...answers];
+                            const idx = parseInt(num) - 1;
+                            while (newAnswers.length <= idx) newAnswers.push("");
+                            newAnswers[idx] = e.target.value;
+                            setUserAnswer(newAnswers.join("; "));
+                          }}
+                          placeholder={`(${num})`}
+                          className="mx-1 px-2 py-1 w-24 border-b-2 border-indigo-300 focus:border-indigo-600 bg-transparent outline-none text-center font-bold text-indigo-700"
+                        />
+                      );
+                    }
+                    return <span key={i}>{part}</span>;
+                  })}
+                </div>
+              </div>
+            ) : (
+              <>
+                {(currentQuestion.kind === "분류" || currentQuestion.kind === "순서" || currentQuestion.kind === "나열") && currentQuestion.options && (
+                  <div className="flex flex-wrap gap-2 p-3 bg-slate-50 border border-slate-200 rounded-t-xl border-b-0">
+                    <span className="text-xs font-bold text-slate-400 w-full mb-1">보기 (클릭하여 입력):</span>
+                    {currentQuestion.options.map((opt, i) => (
+                      <button
+                        key={i}
+                        onClick={() => {
+                          const separator = (currentQuestion.kind === "순서") ? " -> " : "; ";
+                          setUserAnswer(prev => prev ? `${prev}${separator}${opt}` : opt);
+                        }}
+                        className="px-2 py-1 bg-white border border-slate-200 rounded text-xs font-medium hover:bg-indigo-50 hover:border-indigo-200 transition-colors"
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <textarea
+                  value={userAnswer}
+                  onChange={(e) => setUserAnswer(e.target.value)}
+                  disabled={isEvaluating || result !== null}
+                  placeholder={
+                    currentQuestion.kind === "계산"
+                      ? "풀이 과정(핵심 식)과 최종 답을 작성해주세요."
+                      : currentQuestion.kind === "순서"
+                        ? "시공 순서를 입력하세요. (보기 클릭 또는 직접 입력)"
+                        : currentQuestion.kind === "분류"
+                          ? "항목을 구분하여 작성하세요. (예: 공통가설: A, B; 직접가설: C, D)"
+                          : "답안을 작성해주세요. (핵심 키워드 위주로 작성해도 문맥을 파악합니다)"
+                  }
+                  className={`w-full min-h-[160px] p-4 text-slate-700 bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all resize-y disabled:opacity-60 disabled:cursor-not-allowed ${
+                    (currentQuestion.kind === "분류" || currentQuestion.kind === "순서") && currentQuestion.options ? "rounded-b-xl" : "rounded-xl"
+                  }`}
+                />
+              </>
+            )}
 
-            {(currentQuestion.kind === "식제시" || currentQuestion.kind === "계산") && (currentQuestion.formulaExpected || currentQuestion.units) && (
+            {currentQuestion.kind === "계산" && (currentQuestion.formulaExpected || currentQuestion.units) && (
               <div className="text-xs text-slate-500 bg-slate-100 border border-slate-200 rounded-xl p-3">
                 {currentQuestion.formulaExpected && (
                   <div className="mb-1">

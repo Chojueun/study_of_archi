@@ -10,8 +10,8 @@ interface NotesTabProps {
   notes: IncorrectNote[];
   onUpdate: (note: IncorrectNote) => void;
   onDelete: (id: string) => void;
-  starredQuestionIds: number[];
-  onOpenQuestion: (questionId: number) => void;
+  starredQuestionIds: Array<string | number>;
+  onOpenQuestion: (questionId: string | number) => void;
 }
 
 export default function NotesTab({ questions, glossary, notes, onUpdate, onDelete, starredQuestionIds, onOpenQuestion }: NotesTabProps) {

@@ -76,7 +76,7 @@ function buildLocalFeedback(q: Question, d: LocalScoreDetail): string {
   if (d.matchedOptional.length > 0) {
     lines.push(`- 보조 키워드: ${d.matchedOptional.join(", ")}`);
   }
-  if (q.kind === "식제시" && q.formulaExpected) {
+  if (q.kind === "계산" && q.formulaExpected) {
     lines.push(`- 기대 식(참고): ${q.formulaExpected}`);
   }
   lines.push("채점이 애매한 경우 AI 재채점을 통해 더 정확한 부분점수/피드백을 제공합니다.");
@@ -118,17 +118,26 @@ export function scoreAnswerLocally(question: Question, userAnswer: string): Loca
   // 기대답안과의 토큰 겹침(보조)
   const sim = tokenOverlapSimilarity(question.expectedAnswer, userAnswer);
 
+  // strictMatching 처리: TRUE면 텍스트가 거의 완벽히 일치해야 함
+  const isStrict = question.strictMatching === true;
+  const exactMatch = normalizedAnswer === normalizeText(question.expectedAnswer);
+
   // 가중치: required가 있으면 required 중심, 없으면 legacy 중심
-  const base =
+  let base =
     required.length > 0
       ? requiredScore * 0.7 + optionalScore * 0.2 + sim * 0.1
       : legacyScore * 0.75 + sim * 0.25;
 
+  if (isStrict) {
+    // 엄격 매칭 시: 정규화된 텍스트가 완벽히 같으면 1점, 아니면 감점폭 확대
+    base = exactMatch ? 1.0 : base * 0.5;
+  }
+
   const score = Math.max(0, Math.min(1, base));
 
   // 임계값(경험적): 추후 사용자 데이터로 조정 가능
-  const CORRECT_TH = 0.85;
-  const PARTIAL_TH = 0.55;
+  const CORRECT_TH = isStrict ? 0.95 : 0.85;
+  const PARTIAL_TH = isStrict ? 0.7 : 0.55;
 
   let status: EvaluationResult["status"] = "INCORRECT";
   if (score >= CORRECT_TH) status = "CORRECT";
@@ -147,7 +156,7 @@ export function scoreAnswerLocally(question: Question, userAnswer: string): Loca
     (score >= CORRECT_TH - 0.08 && score < CORRECT_TH + 0.02) ||
     (score >= PARTIAL_TH - 0.08 && score < PARTIAL_TH + 0.02);
 
-  const isFormulaLike = question.kind === "식제시" || question.kind === "계산";
+  const isComplexType = ["계산", "순서", "분류", "단답"].includes(question.kind || "");
 
   let shouldEscalateToAI = false;
   let reason: LocalScoreResult["reason"] | undefined;
@@ -155,8 +164,8 @@ export function scoreAnswerLocally(question: Question, userAnswer: string): Loca
   if ((required.length === 0 && legacy.length === 0) || !question.expectedAnswer) {
     shouldEscalateToAI = true;
     reason = "NO_RUBRIC";
-  } else if (isFormulaLike) {
-    // 수식/계산은 표현 다양성이 커서 AI가 유리(또는 서버측 파서로 향후 개선)
+  } else if (isComplexType) {
+    // 계산, 순서, 분류, 단답(빈칸)은 로컬 키워드만으론 한계가 있어 AI 권장
     shouldEscalateToAI = true;
     reason = "FORMULA";
   } else if (borderline) {

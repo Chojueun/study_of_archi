@@ -12,8 +12,8 @@ export interface AppDataState {
   studyNotes: StudyNote[];
   incorrectNotes: IncorrectNote[];
   setIncorrectNotes: (notes: IncorrectNote[]) => void;
-  starredQuestionIds: number[];
-  toggleStarred: (questionId: number) => void;
+  starredQuestionIds: Array<string | number>;
+  toggleStarred: (questionId: string | number) => void;
   isSyncEnabled: boolean;
   lastSyncAt?: string;
   lastSyncSource?: "googleSheet" | "appsScript" | "cache" | "sample";
@@ -29,7 +29,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [glossary, setGlossary] = useState<GlossaryItem[]>(glossaryData);
   const [studyNotes, setStudyNotes] = useState<StudyNote[]>([]);
   const [incorrectNotes, setIncorrectNotesState] = useState<IncorrectNote[]>([]);
-  const [starredQuestionIds, setStarredQuestionIds] = useState<number[]>([]);
+  const [starredQuestionIds, setStarredQuestionIds] = useState<Array<string | number>>([]);
   const [lastSyncAt, setLastSyncAt] = useState<string | undefined>(undefined);
   const [lastSyncSource, setLastSyncSource] = useState<AppDataState["lastSyncSource"]>("sample");
   const [lastSyncError, setLastSyncError] = useState<string | undefined>(undefined);
@@ -86,7 +86,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const toggleStarred = (questionId: number) => {
+  const toggleStarred = (questionId: string | number) => {
     setStarredQuestionIds(prev => {
       const next = prev.includes(questionId) ? prev.filter(id => id !== questionId) : [questionId, ...prev];
       localStorage.setItem("starredQuestionIds", JSON.stringify(next));
@@ -117,10 +117,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (bundle.toc?.length) setToc(bundle.toc);
-    if (bundle.questions?.length) setQuestions(bundle.questions);
-    if (bundle.glossary?.length) setGlossary(bundle.glossary);
-    if (bundle.studyNotes?.length) setStudyNotes(bundle.studyNotes);
+    if (bundle.toc) setToc(bundle.toc);
+    if (bundle.questions) setQuestions(bundle.questions);
+    if (bundle.glossary) setGlossary(bundle.glossary);
+    if (bundle.studyNotes) setStudyNotes(bundle.studyNotes);
     // userState(별표/오답)도 함께 pull (Apps Script 토큰이 있으면)
     const remoteUserState = await syncApi.pullUserState().catch(() => null);
     if (remoteUserState) {

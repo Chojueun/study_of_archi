@@ -17,7 +17,7 @@ export default function App() {
 function AppShell() {
   const [activeTab, setActiveTab] = useState('study');
   const { toc, questions, glossary, incorrectNotes: notes, setIncorrectNotes: setNotes, starredQuestionIds, toggleStarred, isSyncEnabled, lastSyncAt, lastSyncSource, lastSyncError, syncNow } = useAppData();
-  const [jumpQuestionId, setJumpQuestionId] = useState<number | null>(null);
+  const [jumpQuestionId, setJumpQuestionId] = useState<string | number | null>(null);
 
   useEffect(() => {
     // 오답노트는 AppDataProvider에서 로드/관리
@@ -83,13 +83,19 @@ function AppShell() {
         <div className="flex items-center justify-between mb-4">
           <div className="text-xs text-slate-500">
             {isSyncEnabled ? (
-              <span>
-                동기화: {lastSyncAt ? new Date(lastSyncAt).toLocaleString() : "대기 중"}
-                {lastSyncSource && <span className="ml-2 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">source: {lastSyncSource}</span>}
-                {lastSyncError && <span className="ml-2 text-rose-600">실패: {lastSyncError}</span>}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span>동기화: {lastSyncAt ? new Date(lastSyncAt).toLocaleString() : "대기 중"}</span>
+                <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${
+                  lastSyncSource === 'googleSheet' ? 'bg-green-50 border-green-200 text-green-700' :
+                  lastSyncSource === 'appsScript' ? 'bg-blue-50 border-blue-200 text-blue-700' :
+                  'bg-amber-50 border-amber-200 text-amber-700'
+                }`}>
+                  Source: {lastSyncSource === 'sample' ? 'Local Sample' : lastSyncSource}
+                </span>
+                {lastSyncError && <span className="text-rose-600 font-medium">| Error: {lastSyncError}</span>}
+              </div>
             ) : (
-              <span>동기화: 비활성화(VITE_SYNC_API_BASE / VITE_GOOGLE_SHEET 미설정)</span>
+              <span>동기화: 비활성화(설정 미비)</span>
             )}
           </div>
           {isSyncEnabled && (
